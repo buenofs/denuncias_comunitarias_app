@@ -2,8 +2,10 @@
 // O importante é manter o uso dos controllers (Provider.of, Consumer, etc.).
 // Ryan, pode apagar o layout atual e reconstruir toda a parte visual por cima.
 
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart';
 import '../controllers/report_form_controller.dart';
 import '../../domain/enums/report_category.dart';
 import '../../domain/entities/user.dart';
@@ -20,6 +22,8 @@ class _ReportFormPageState extends State<ReportFormPage> {
   final _descriptionController = TextEditingController();
   final _latitudeController = TextEditingController();
   final _longitudeController = TextEditingController();
+  final _imagePicker = ImagePicker();
+  XFile? _selectedImage;
 
   // Usuário fixo para exemplo (em produção viria de autenticação)
   final _currentUser = User(
@@ -28,6 +32,76 @@ class _ReportFormPageState extends State<ReportFormPage> {
     email: 'usuario@exemplo.com',
     createdAt: DateTime.now(),
   );
+
+  Future<void> _pickImage() async {
+    try {
+      final XFile? image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1080,
+        imageQuality: 85,
+      );
+
+      if (image != null) {
+        setState(() {
+          _selectedImage = image;
+        });
+        
+        // Atualizar o controller com o caminho da imagem
+        final controller = context.read<ReportFormController>();
+        controller.updatePhotoPath(image.path);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao selecionar imagem: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _takePhoto() async {
+    try {
+      final XFile? image = await _imagePicker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1920,
+        maxHeight: 1080,
+        imageQuality: 85,
+      );
+
+      if (image != null) {
+        setState(() {
+          _selectedImage = image;
+        });
+        
+        // Atualizar o controller com o caminho da imagem
+        final controller = context.read<ReportFormController>();
+        controller.updatePhotoPath(image.path);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao tirar foto: $e')),
+        );
+      }
+    }
+  }
+
+  void _removeImage() {
+    setState(() {
+      _selectedImage = null;
+    });
+    final controller = context.read<ReportFormController>();
+    controller.updatePhotoPath(null);
+  }
+
+  Future<Widget> _buildImagePreview(XFile imageFile) async {
+    final Uint8List bytes = await imageFile.readAsBytes();
+    return Image.memory(
+      bytes,
+      fit: BoxFit.cover,
+    );
+  }
 
   @override
   void dispose() {
@@ -113,6 +187,75 @@ class _ReportFormPageState extends State<ReportFormPage> {
                   }).toList(),
                   onChanged: (value) => controller.updateCategory(value),
                 ),
+                const SizedBox(height: 16),
+
+                // Foto
+                const Text(
+                  'Foto (opcional)',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                
+                // Preview da imagem selecionada
+                if (_selectedImage != null)
+                  FutureBuilder<Widget>(
+                    future: _buildImagePreview(_selectedImage!),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasData) {
+                        return Stack(
+                          children: [
+                            Container(
+                              height: 200,
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                border: Border.all(color: Colors.grey),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: snapshot.data!,
+                              ),
+                            ),
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: IconButton(
+                                icon: const Icon(Icons.close, color: Colors.white),
+                                onPressed: _removeImage,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black54,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+                      return const SizedBox(
+                        height: 200,
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    },
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickImage,
+                          icon: const Icon(Icons.photo_library),
+                          label: const Text('Escolher da galeria'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _takePhoto,
+                          icon: const Icon(Icons.camera_alt),
+                          label: const Text('Tirar foto'),
+                        ),
+                      ),
+                    ],
+                  ),
                 const SizedBox(height: 16),
 
                 // Localização (simples, pode ser digitada)
